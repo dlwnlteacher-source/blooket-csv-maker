@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>블루킷 CSV 만들기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 교사용 작업 도구. 짧고 친절한 말, 군더더기 없음.
+   IDEA: 퀴즈 카드 묶음. 학습 자료를 넣으면 4색 답안 타일이 달린 문제 카드가 쌓인다.
+   PICTURE: 오른쪽(좁으면 아래)의 문제 카드 목록 자체. 정답 타일이 초록 테두리로 빛난다.
+   COLOUR and TYPE: 흰 바탕, 진한 잉크, 주색 코발트 #2547d0, 강조 코랄, 4색 답안. Jua 제목 + Noto Sans KR 본문.
+   LAYOUT: 왼쪽 입력 열(자료→만들기→내보내기), 오른쪽 넓은 카드 열. 900px 아래는 한 열. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121417);--panel:light-dark(#f3f5fb,#1b1f26);--ink:light-dark(#17181c,#eef0f4);--sub:light-dark(#5b6170,#a3a9b6);
+--line:light-dark(#dfe3ee,#2c323d);--blue:light-dark(#2547d0,#7c96ff);--coral:light-dark(#e8483c,#ff7a6f);--ok:light-dark(#11865a,#4fd39a);
+--a1:#2b6be4;--a2:#e5484d;--a3:#e8a400;--a4:#1f9d62;--warn:light-dark(#9a6300,#f3c25a);--bad:light-dark(#c62a2a,#ff8a8a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(4vw,16px) 18px;border-bottom:4px solid var(--blue);display:flex;flex-wrap:wrap;gap:8px 24px;align-items:end;justify-content:space-between}
+h1{font:400 clamp(32px,5vw,48px)/1.05 Jua,"Noto Sans KR",sans-serif;margin:0;color:var(--blue);text-wrap:balance}
+header p{margin:6px 0 0;color:var(--sub);max-width:64ch}
+.badge{font-weight:600;font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 14px;white-space:nowrap}
+main{display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:24px;padding:24px max(4vw,16px) 48px;max-width:1400px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+section.box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:18px}
+h2{font:400 22px/1.2 Jua,"Noto Sans KR",sans-serif;margin:0 0 12px}
+h2 b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;font:800 15px "Noto Sans KR";margin-right:8px;vertical-align:2px}
+h3{font-size:15px;margin:16px 0 4px}
+label{font-weight:600;font-size:14px;display:block;margin:12px 0 6px}
+small,.hint{color:var(--sub);font-size:13px;font-weight:400}
+textarea,input[type=text],input[type=password],input[type=number],select{width:100%;font:16px/1.45 "Noto Sans KR",sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:10px;padding:10px 12px}
+textarea{min-height:110px;resize:vertical}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:18px;text-align:center;background:var(--bg);cursor:pointer}
+.drop.on{border-color:var(--blue);background:light-dark(#eef2ff,#1d2540)}
+.drop strong{display:block;font-size:17px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+button{font:600 15px "Noto Sans KR",sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff;font-size:17px;width:100%}
+button.ai{background:var(--ink);border-color:var(--ink);color:var(--bg);font-size:17px;width:100%}
+button.coral{background:var(--coral);border-color:var(--coral);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1.5px solid var(--line);border-radius:999px;background:var(--bg);font-size:14px;font-weight:600;cursor:pointer}
+.chip input{width:18px;height:18px;accent-color:var(--blue)}
+.chip.off{opacity:.45}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;font-size:14px;border-radius:999px}
+.seg button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.stat{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-top:10px}
+.stat span b{font-size:20px;color:var(--blue)}
+.msg{font-size:14px;margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);white-space:pre-line}
+.msg.bad{color:var(--bad)} .msg.ok{color:var(--ok)}
+.aibox{border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);margin-top:12px}
+.aibox p{margin:4px 0;font-size:14px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.tools h2{margin:0}
+.filter{display:flex;gap:6px;flex-wrap:wrap}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:48px 20px;text-align:center;color:var(--sub)}
+.empty .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,90px));gap:8px;justify-content:center;margin:0 auto 18px}
+.empty .tiles i{height:34px;border-radius:8px;display:block}
+.card{border:1.5px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px;background:var(--bg)}
+.card.err{border-color:var(--bad)} .card.wn{border-color:var(--warn)}
+.qhead{display:flex;gap:10px;align-items:flex-start}
+.num{flex:none;font:400 22px/1 Jua,sans-serif;color:var(--blue);width:34px;padding-top:9px}
+.qhead textarea{min-height:0;height:auto;font-weight:600}
+.type{font-size:12px;color:var(--sub);margin:6px 0 8px 44px}
+.ans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-left:44px}
+@media(max-width:600px){.ans{grid-template-columns:minmax(0,1fr);margin-left:0}.type{margin-left:0}}
+.a{display:flex;align-items:center;gap:8px;border-radius:12px;padding:4px 8px 4px 4px;border:2.5px solid transparent;background:var(--panel)}
+.a.right{border-color:var(--ok);background:light-dark(#e6f7ef,#12301f)}
+.a .k{flex:none;width:34px;height:34px;border-radius:9px;color:#fff;font-weight:800;display:grid;place-items:center;cursor:pointer;border:0;padding:0;min-height:0}
+.a input{border:0;background:transparent;padding:8px 4px}
+.a:nth-child(1) .k{background:var(--a1)}.a:nth-child(2) .k{background:var(--a2)}.a:nth-child(3) .k{background:var(--a3)}.a:nth-child(4) .k{background:var(--a4)}
+.foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin:10px 0 0 44px}
+@media(max-width:600px){.foot{margin-left:0}}
+.issues{font-size:13px;color:var(--bad)} .issues.wn{color:var(--warn)}
+.foot button{min-height:38px;font-size:13px;padding:0 12px}
+.pos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.pos div{border-radius:8px;padding:6px;text-align:center;font-size:13px;color:#fff;font-weight:700}
+details{margin-top:12px;font-size:14px}summary{cursor:pointer;font-weight:600;color:var(--blue)}
+ol{padding-left:20px;margin:8px 0}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow-x:auto;font-size:13px;white-space:pre-wrap}
+@media (prefers-reduced-motion:no-preference){.card{animation:in .25s ease-out both}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>블루킷 CSV 만들기</h1>
+    <p>수업 자료(PDF, 한글, 워드, PPT, 엑셀, 텍스트)를 올리면 그 내용으로 4지선다 문제를 만들어 Blooket 가져오기용 CSV로 내려받습니다. 모든 교과에 쓸 수 있습니다.</p>
+  </div>
+  <span class="badge" id="saveBadge">자료는 이 브라우저 안에서만 처리</span>
+</header>
+<main>
+<div>
+  <section class="box">
+    <h2><b>1</b>학습 자료 넣기</h2>
+    <label>교과</label>
+    <div class="seg" id="subj"></div>
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="학습 자료 파일 올리기" style="margin-top:14px">
+      <strong>파일을 끌어다 놓거나 눌러서 고르기</strong>
+      <small>PDF, 한글(HWPX), 워드(DOCX), PPT(PPTX), 엑셀, CSV, TXT · 여러 개 가능</small>
+    </div>
+    <input type="file" id="file" accept=".pdf,.hwpx,.hwp,.docx,.pptx,.xlsx,.xls,.csv,.txt,.tsv" multiple hidden>
+    <p class="msg" id="srcMsg" hidden></p>
+    <label for="raw">자료 본문 <small>올린 파일의 글이 여기 들어옵니다. 직접 붙여 넣어도 됩니다.</small></label>
+    <textarea id="raw" spellcheck="false" placeholder="예: 식물은 잎에서 빛을 이용해 양분을 만든다. 이것을 광합성이라고 한다."></textarea>
+    <details>
+      <summary>규칙으로 만들 때 쓰는 목록 (자동으로 채워짐, 고쳐도 됨)</summary>
+      <label for="words" id="wordsLabel">용어 - 설명</label>
+      <textarea id="words" spellcheck="false"></textarea>
+      <label for="sents" id="sentsLabel">핵심 문장</label>
+      <textarea id="sents" spellcheck="false"></textarea>
+      <label for="qa">문제 - 정답 <small>"7 × 8 = ? - 56", "우리나라의 수도는? - 서울"</small></label>
+      <textarea id="qa" spellcheck="false" placeholder="7 × 8 = ? - 56&#10;우리나라의 수도는? - 서울"></textarea>
+    </details>
+    <div class="stat" id="stat"></div>
+    <p class="hint" style="margin:6px 0 0">새 파일을 올리면 이전 자료는 새 자료로 바뀝니다. 함께 쓸 파일은 한 번에 같이 고르세요.</p>
+  </section>
+
+  <section class="box" id="step2">
+    <h2><b>2</b>문제 만들기</h2>
+    <p class="msg" id="ready"></p>
+    <div class="grid2">
+      <div><label for="grade">학년</label><select id="grade"><option>1학년</option><option>2학년</option><option selected>3학년</option><option>4학년</option><option>5학년</option><option>6학년</option><option>중학교</option></select></div>
+      <div><label for="count">문제 수</label><select id="count"><option>10</option><option selected>20</option><option>30</option><option>40</option><option>50</option></select></div>
+      <div><label for="time">문제당 시간</label><select id="time"><option value="10">10초</option><option value="15">15초</option><option value="20" selected>20초</option><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option></select></div>
+      <div><label for="title">파일 이름</label><input type="text" id="title" value="블루킷 퀴즈"></div>
+    </div>
+
+    <h3>AI로 만들기 <small>자료 내용을 읽고 문제를 씁니다</small></h3>
+    <div class="aibox">
+      <div class="seg" id="aiPick" role="group" aria-label="AI 선택">
+        <button data-ai="claude" aria-pressed="false">Claude (내 Claude 계정)</button>
+        <button data-ai="gemini" aria-pressed="false">Gemini (내 API 키)</button>
+        <button data-ai="openai" aria-pressed="false">ChatGPT (내 API 키)</button>
+        <button data-ai="paste" aria-pressed="false">AI 채팅에 붙여넣기 (키 없음)</button>
+      </div>
+      <label for="extra">추가 요청 <small>선택</small></label>
+      <input type="text" id="extra" placeholder="예: 실험 과정 문제를 많이, 어려운 낱말은 쉽게">
+      <div id="aiClaude" hidden><p id="claudeState"></p></div>
+      <div id="aiGemini" hidden>
+        <label for="gkey">Gemini API 키 <small><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>에서 무료로 발급</small></label>
+        <input type="password" id="gkey" autocomplete="off" placeholder="AIza... 또는 AQ...">
+        <div class="row" style="margin-top:6px"><label class="chip" style="margin:0"><input type="checkbox" id="gremember"> 이 컴퓨터에 키 기억하기</label><button id="gforget" style="min-height:40px">키 지우기</button></div>
+        <label for="gmodel">모델</label><input type="text" id="gmodel" value="gemini-3.5-flash-lite">
+        <p class="hint" id="geminiState"></p>
+      </div>
+      <div id="aiOpenai" hidden>
+        <label for="okey">OpenAI API 키 <small><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">platform.openai.com</a>에서 발급</small></label>
+        <input type="password" id="okey" autocomplete="off" placeholder="sk-...">
+        <div class="row" style="margin-top:6px"><label class="chip" style="margin:0"><input type="checkbox" id="oremember"> 이 컴퓨터에 키 기억하기</label><button id="oforget" style="min-height:40px">키 지우기</button></div>
+        <label for="omodel">모델</label><input type="text" id="omodel" value="gpt-6-luna">
+        <p class="hint">ChatGPT 구독(Plus, 팀)과는 별개입니다. API 키는 OpenAI 개발자 사이트에서 따로 결제해 쓰고, 이 페이지는 ChatGPT 로그인으로는 연결할 수 없습니다. 구독만 있다면 'AI 채팅에 붙여넣기'를 쓰세요. 키는 OpenAI 말고는 어디로도 보내지 않으며, claude.ai 링크 안에서는 쓸 수 없고 HTML 파일을 직접 열었을 때만 됩니다.</p>
+      </div>
+      <div id="aiPaste" hidden>
+        <p>ChatGPT, Gemini, Claude, Copilot 등 <b>가지고 있는 AI 채팅</b>에 요청문을 붙여 넣고, 받은 답을 아래에 붙여 넣으세요. API 키가 필요 없습니다.</p>
+        <div class="row" style="margin-top:8px"><button id="pCopy">① 요청문 복사</button><small>복사가 안 되면 아래 칸에서 직접 복사하세요.</small></div>
+        <textarea id="pPrompt" readonly style="min-height:80px;margin-top:8px" aria-label="AI에게 보낼 요청문"></textarea>
+        <div class="row" style="justify-content:space-between;margin-top:12px"><label for="pAnswer" style="margin:0">② AI가 준 답 붙여넣기</label><button id="pClear" style="min-height:36px;font-size:13px;padding:0 12px">초기화</button></div>
+        <textarea id="pAnswer" spellcheck="false" placeholder='{"questions":[{"question":"...","correct":"...","wrong":["...","...","..."]}]}'></textarea>
+        <div style="margin-top:10px"><button class="ai" id="pBuild">③ 답으로 문제 만들기</button></div>
+      </div>
+      <div style="margin-top:12px"><button class="ai" id="genAI">AI로 문제 만들기</button></div>
+    </div>
+
+    <h3>규칙으로 만들기 <small>AI 없이, 인터넷 없이도 됩니다</small></h3>
+    <div class="chips" id="types"></div>
+    <div style="margin-top:12px"><button class="main" id="gen">규칙으로 문제 만들기</button></div>
+    <p class="msg" id="genMsg" hidden></p>
+  </section>
+
+  <section class="box">
+    <h2><b>3</b>CSV 내려받기</h2>
+    <label class="chip" style="width:fit-content"><input type="checkbox" id="bom" checked> 엑셀에서 한글 깨짐 방지(BOM)</label>
+    <div class="pos" id="pos" aria-label="정답 위치 분포"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="coral" id="dl" disabled>CSV 내려받기</button>
+      <button id="copy" disabled>CSV 복사</button>
+    </div>
+    <p class="msg" id="outMsg" hidden></p>
+    <details>
+      <summary>Blooket에 올리는 방법</summary>
+      <ol>
+        <li>Blooket에 로그인하고 <b>Create</b>를 누릅니다.</li>
+        <li>Creation Method에서 <b>CSV Upload</b>를 고르고 제목과 공개 설정을 정한 뒤 <b>Create Set</b>을 누릅니다.</li>
+        <li><b>Upload CSV</b>를 눌러 내려받은 파일을 고릅니다.</li>
+        <li>문제 수와 정답을 확인하고 <b>Save Set</b>을 누릅니다.</li>
+      </ol>
+      <p class="hint">Blooket 이용약관이 프로그램으로 자동 등록하는 것을 막고 있어, 등록은 직접 해야 합니다.</p>
+    </details>
+  </section>
+</div>
+
+<section>
+  <div class="tools">
+    <h2 id="listTitle">만든 문제</h2>
+    <div class="filter"><button id="fAll">전체</button><button id="fBad">고칠 것만</button><button id="addQ">문제 직접 추가</button></div>
+  </div>
+  <div id="list"></div>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const HANGUL=/[가-힣]/;
+const HEADERS=["Question #","Question Text","Answer 1","Answer 2","Answer 3 \n(Optional)","Answer 4 \n(Optional)","Time Limit (sec) \n(Max: 300 Seconds)","Correct Answer(s) \n(Only Include Answer #)"];
+const CDN="https://cdnjs.cloudflare.com/ajax/libs/";
+const SUBJ={en:"영어",ko:"국어",ma:"수학",so:"사회",sc:"과학",etc:"기타"};
+const TYPES=[
+ {k:"wm",en:"단어 → 뜻",gen:"용어 → 설명",need:"뜻·설명이 있는 낱말 2개 이상"},
+ {k:"mw",en:"뜻 → 단어",gen:"설명 → 용어",need:"뜻·설명이 있는 낱말 2개 이상"},
+ {k:"qa",en:"문제 → 정답",gen:"문제 → 정답",need:"문제 - 정답 목록"},
+ {k:"bl",en:"빈칸 채우기",gen:"빈칸 채우기",need:"목록의 낱말이 들어 있는 문장(영어는 뜻도)"},
+ {k:"ox",en:"O/X",gen:"O/X",not:"en",need:"낱말이 들어 있는 핵심 문장, 또는 설명 있는 낱말 2개"},
+ {k:"sp",en:"철자 고르기",only:"en",need:"뜻 있는 영어 단어"},
+ {k:"tr",en:"문장 해석",only:"en",need:"뜻 있는 영어 문장 4개"},
+ {k:"wo",en:"어순 배열",only:"en",need:"3~8단어 영어 문장"}];
+const BANK=[["apple","사과"],["book","책"],["desk","책상"],["happy","행복한"],["run","달리다"],["school","학교"],["friend","친구"],["water","물"],["green","초록색"],["tall","키가 큰"],["sing","노래하다"],["window","창문"],["bread","빵"],["cat","고양이"],["rain","비"],["chair","의자"]];
+let qs=[],filterBad=false,subj="sc",aiKind="",sampleCap=null,dlCap=null,titleAuto=true,loadedFiles=[],detected="";
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>String(s).toLowerCase().replace(/\s+/g," ").trim();
+const show=(el,text,cls)=>{el.hidden=!text;el.textContent=text||"";el.className="msg"+(cls?" "+cls:"")};
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+const isEn=()=>subj=="en";
+
+/* ---------- 파일 읽기 ---------- */
+const loaded={};
+function loadScript(src){return loaded[src]||(loaded[src]=new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>{delete loaded[src];no(new Error("파일을 읽는 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요."))};document.head.appendChild(s)}))}
+async function readPDF(buf){
+  await loadScript(CDN+"pdf.js/3.11.174/pdf.min.js");await loadScript(CDN+"pdf.js/3.11.174/pdf.worker.min.js");
+  const lib=window.pdfjsLib;lib.GlobalWorkerOptions.workerSrc=CDN+"pdf.js/3.11.174/pdf.worker.min.js";
+  const doc=await lib.getDocument({data:buf,cMapUrl:CDN+"pdf.js/3.11.174/cmaps/",cMapPacked:true,isEvalSupported:false}).promise;
+  const pages=[];for(let p=1;p<=doc.numPages;p++){const c=await(await doc.getPage(p)).getTextContent();pages.push(c.items.map(i=>i.str+(i.hasEOL?"\n":"")).join(""))}
+  return pages.join("\n");
+}
+async function readZipXML(buf,re,paraTag,textTag){
+  await loadScript(CDN+"jszip/3.10.1/jszip.min.js");const zip=await window.JSZip.loadAsync(buf);
+  const names=Object.keys(zip.files).filter(n=>re.test(n)).sort((a,b)=>(+(a.match(/(\d+)\.xml$/)||[0,0])[1])-(+(b.match(/(\d+)\.xml$/)||[0,0])[1]));
+  const out=[];for(const n of names){const x=new DOMParser().parseFromString(await zip.file(n).async("string"),"application/xml");
+    for(const p of x.getElementsByTagNameNS("*",paraTag)){const t=[...p.getElementsByTagNameNS("*",textTag)].map(e=>e.textContent).join("");if(t.trim())out.push(t)}}
+  return out.join("\n");
+}
+async function readFile(f){
+  const n=f.name.toLowerCase();
+  if(n.endsWith(".hwp"))throw new Error("옛 한글 형식(.hwp)은 브라우저에서 읽을 수 없습니다. 한글에서 [다른 이름으로 저장]으로 HWPX나 PDF로 저장해 올려 주세요.");
+  if(n.endsWith(".pdf")){const t=await readPDF(await f.arrayBuffer());if(!t.trim())throw new Error("글자를 찾지 못했습니다. 스캔한 그림 PDF일 수 있습니다.");return{text:t}}
+  if(n.endsWith(".hwpx"))return{text:await readZipXML(await f.arrayBuffer(),/^Contents\/section\d+\.xml$/i,"p","t")};
+  if(n.endsWith(".docx"))return{text:await readZipXML(await f.arrayBuffer(),/^word\/document\.xml$/,"p","t")};
+  if(n.endsWith(".pptx"))return{text:await readZipXML(await f.arrayBuffer(),/^ppt\/slides\/slide\d+\.xml$/,"p","t")};
+  if(/\.xlsx?$/.test(n)){await loadScript(CDN+"xlsx/0.18.5/xlsx.full.min.js");const X=window.XLSX,wb=X.read(await f.arrayBuffer(),{type:"array"});
+    const rows=[];for(const sn of wb.SheetNames)rows.push(...X.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:false,defval:""}));return{rows}}
+  const text=(await f.text()).replace(/^﻿/,"");
+  if(/\.(csv|tsv)$/.test(n)){const rows=parseCSV(text);if(rows.length&&rows[0].length>1)return{rows}}
+  return{text};
+}
+
+/* ---------- 자료 해석 ---------- */
+function splitPair(line){
+  let m=line.match(/^(.+?)\s*\((.+)\)\s*$/);if(m&&!HANGUL.test(m[1])&&HANGUL.test(m[2]))return[m[1].trim(),m[2].trim()];
+  m=line.split(/\t|\s+[-–=:|→]\s+/);
+  if(m.length>=2&&m[0].trim()&&m.slice(1).join(" - ").trim())return[m[0].trim(),m.slice(1).join(" - ").trim()];
+  m=line.match(/^([^가-힣]+?)\s*[-:]\s*([가-힣].*)$/);if(m)return[m[1].trim(),m[2].trim()];
+  return[line.trim(),""];
+}
+function splitLast(line){
+  const t=line.trim();if(t.includes("\t")){const p=t.split("\t");return[p.slice(0,-1).join(" ").trim(),p.at(-1).trim()]}
+  let best=-1,len=0;for(const sep of[" - "," = "," → "," : "]){const i=t.lastIndexOf(sep);if(i>best){best=i;len=sep.length}}
+  if(best<=0)return[t,""];let q=t.slice(0,best).trim();const a=t.slice(best+len).trim();
+  if(t.slice(best,best+len)==" = "&&/[\d)]$/.test(q))q+=" = ?";return[q,a];
+}
+const isEnSentence=s=>/[.?!]$/.test(s.trim())||s.trim().split(/\s+/).length>=3;
+// 마침표 없는 짧은 줄(제목, 소제목)은 따로 떼고, 긴 줄은 다음 줄과 이어 붙인다(PDF 줄바꿈 대응).
+function sentences(text){
+  const blocks=[];let cur="";
+  for(const raw of text.split(/\r?\n/)){const l=raw.trim();if(!l){if(cur)blocks.push(cur);cur="";continue}
+    if(!cur&&l.length<=20&&!/[.?!]$/.test(l)){blocks.push(l);continue}
+    cur=cur?cur+" "+l:l;if(/[.?!]$/.test(l)){blocks.push(cur);cur=""}}
+  if(cur)blocks.push(cur);
+  return blocks.flatMap(b=>b.split(/(?<=[.?!])\s+(?=\S)/)).map(s=>s.trim()).filter(Boolean);
+}
+const cleanEn=s=>String(s).replace(/[①-⓿❶-➓㉑-㉟㊱-㊿]/g," ").replace(/^\s*(\[[^\]]*\]|STEP\s*\d+|Step\s*\d+|Sample\s*\d+|Answer\s*\d+|\d+[.)])\s*/g,"").replace(/\s+/g," ").trim();
+const stripSpeaker=s=>s.replace(/^\s*(?:[A-Z][A-Za-z.]{0,14}(?:\s[A-Z][a-z]{1,10})?|[AB])\s*:\s*/,"").replace(/^\s*[AB]\s*[-–]\s+/,"").trim();
+// 단어(짧은 표현): 1~3낱말, 알파벳·아포스트로피·하이픈만
+const isWordish=s=>/^[A-Za-z][A-Za-z'\-]*(?:\s[A-Za-z'\-]+){0,2}$/.test(s.trim());
+// 깨끗한 문장: 대문자로 시작, .?!로 끝, 3~14낱말, 기호·숫자 표시 없음
+const isCleanSentence=s=>{s=s.trim();if(!/^[A-Z][A-Za-z' ,\-]*[A-Za-z'][.?!]$/.test(s))return false;const n=s.split(/\s+/).length;return n>=3&&n<=14};
+function extract(text){
+  const W=[],S=[],Q=[];
+  if(isEn()){
+    // 지도서·교과서 글에는 대화 표시(A:, Diego:), 원문자(❶), 머리말([Expressions], STEP 1)이 섞여 있다.
+    // 규칙으로는 '깨끗한' 것만 쓴다: 단어는 우리말 뜻이 있을 때만, 문장은 온전한 영어 문장만.
+    for(const raw of text.split(/\r?\n/)){const line=cleanEn(raw);if(!line||!/[A-Za-z]/.test(line))continue;
+      const pair=splitPair(line);let en=pair[0],ko=pair[1];
+      if(ko&&!HANGUL.test(ko)){en=line;ko=""}               // "A - B"가 영어끼리면 뜻이 아니라 대화
+      if(HANGUL.test(en))continue;
+      en=stripSpeaker(en);
+      if(ko&&isWordish(en))W.push(`${en} - ${ko}`);
+      else if(isCleanSentence(en))S.push(ko?`${en} - ${ko}`:en);
+      else for(const s of en.split(/(?<=[.?!])\s+/).map(stripSpeaker))if(isCleanSentence(s))S.push(s);
+    }
+    return{W,S,Q};
+  }
+  for(const raw of text.split(/\r?\n/)){const line=raw.trim();if(!line||line.length>160)continue;
+    if(/\?\s*[-=:→]\s*\S/.test(line)||/[\d)]\s*=\s*\?\s*[-:→]/.test(line)){const[q,a]=splitLast(line);if(a)Q.push(`${q} - ${a}`);continue}
+    const m=line.match(/^([^.?!]{1,20}?)\s+[-:→]\s+(.{2,120})$/);if(m)W.push(`${m[1].trim()} - ${m[2].trim()}`)}
+  for(const s of sentences(text)){
+    if(s.length<8||s.length>150)continue;
+    let m=s.match(/^(.{1,20}?)(?:이)?란\s+(.+)$/);
+    if(m&&!/\s.*\s.*\s/.test(m[1])){const def=m[2].replace(/\s*(을|를)?\s*(말한다|뜻한다|이른다|의미한다|가리킨다|말해요|뜻해요)\.?$/,"").replace(/\s*(이다|입니다|이에요|예요|다)\.?$/,"").trim();if(def.length>=4)W.push(`${m[1].trim()} - ${def}`)}
+    else if((m=s.match(/^(.{1,15}?)(?:은|는)\s+(.+?)(?:을|를)\s*(?:말한다|뜻한다|이른다|의미한다|가리킨다)\.?$/))&&!/\s.*\s/.test(m[1]))W.push(`${m[1].trim()} - ${m[2].trim()}`);
+    else if((m=s.match(/^(.+?)(?:을|를)\s+(.{1,15}?)(?:이)?라고\s*(?:한다|부른다|해요)\.?$/))&&!/\s.*\s/.test(m[2]))W.push(`${m[2].trim()} - ${m[1].replace(/^이것은\s*/,"").trim()}`);
+    // "지도는 땅의 모습을 ... 나타낸 그림이다." 처럼 'X는 Y이다' 꼴의 정의 문장 (X는 한두 낱말)
+    else if((m=s.match(/^([^\s]{1,10}(?:\s[^\s]{1,8})?)(?:은|는)\s+(.{6,}?)(?:이다|입니다|이에요|예요)\.$/))&&!/(이|그|저)것$|^(우리|나|너|그|이)/.test(m[1]))W.push(`${m[1].trim()} - ${m[2].trim()}`);
+    if(/[다요]\.$|[.!]$/.test(s)&&HANGUL.test(s))S.push(s);
+  }
+  return{W,S,Q};
+}
+function parseTable(rows){
+  rows=rows.map(r=>r.map(c=>c==null?"":String(c).trim())).filter(r=>r.some(Boolean));
+  const out={W:[],S:[],Q:[]};if(!rows.length)return out;
+  const h=rows[0].map(c=>c.toLowerCase().replace(/\s/g,""));
+  const find=(re,used)=>h.findIndex((c,i)=>re.test(c)&&!used.includes(i));
+  let cols;
+  if(h.some(c=>/단어|word|용어|개념|낱말|뜻|설명|meaning|문장|예문|sentence|문제|질문|question|정답|answer/.test(c))){
+    const used=[],take=re=>{const i=find(re,used);if(i>=0)used.push(i);return i};
+    const st=take(/문장뜻|예문뜻|해석|translation/),q=take(/문제|질문|question|물음/),a=take(/정답|^답$|answer/),s=take(/문장|예문|sentence|표현|expression/),w=take(/단어|word|영어|english|vocab|용어|개념|낱말|키워드/),m=take(/뜻|의미|meaning|설명|정의|korean|우리말/);
+    cols={w,m,s,st,q,a};rows=rows.slice(1);
+  }else cols={w:0,m:1,s:2,st:3,q:-1,a:-1};
+  for(const r of rows){const g=i=>i>=0?(r[i]||""):"";
+    const w=g(cols.w),m=g(cols.m),s=g(cols.s),st=g(cols.st),q=g(cols.q),a=g(cols.a);
+    if(w){if(isEn()&&isEnSentence(w)&&!s)out.S.push(m?`${w} - ${m}`:w);else out.W.push(m?`${w} - ${m}`:w)}
+    if(s)out.S.push(st?`${s} - ${st}`:s);
+    if(q&&a)out.Q.push(`${q} - ${a}`);
+  }
+  return out;
+}
+function parseCSV(text){
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c=='"'){if(text[i+1]=='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c=='"')q=true;else if(c==","||c=="\t"){row.push(cell);cell=""}
+    else if(c=="\n"||c=="\r"){if(c=="\r"&&text[i+1]=="\n")i++;row.push(cell);rows.push(row);row=[];cell=""}
+    else cell+=c}
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  return rows;
+}
+function appendLines(id,items){if(!items.length)return 0;const ta=$(id);const have=new Set(ta.value.split("\n").map(norm));const add=[...new Set(items)].filter(x=>!have.has(norm(x)));ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+add.join("\n");return add.length}
+// 학년·교과 자동 인식: 파일 이름을 먼저 보고, 없으면 본문 앞부분을 본다.
+const GRADES=["1학년","2학년","3학년","4학년","5학년","6학년","중학교"];
+function detectGrade(name,text){
+  const base=name.replace(/\.[^.]+$/,"");let m;
+  if(/중\s*학교|중\s*[123]\b|중[123]-/.test(base))return{g:"중학교",from:"파일 이름"};
+  if((m=base.match(/([1-6])\s*학년/)))return{g:m[1]+"학년",from:"파일 이름"};
+  if((m=base.match(/(?:^|[^\d])([1-6])\s*-\s*\d{1,2}(?:\s*\(|\s|[^\d]|$)/)))return{g:m[1]+"학년",from:"파일 이름"};
+  if((m=base.match(/grade\s*([1-6])\b/i)))return{g:m[1]+"학년",from:"파일 이름"};
+  const head=(text||"").slice(0,4000);
+  if(/중학교\s*[123]\s*학년|중학교/.test(head.slice(0,500)))return{g:"중학교",from:"자료 내용"};
+  const cnt={};for(const x of head.matchAll(/(?:초등학교\s*)?([1-6])\s*학년/g))cnt[x[1]]=(cnt[x[1]]||0)+1;
+  const best=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];if(best)return{g:best[0]+"학년",from:"자료 내용"};
+  if((m=head.match(/grade\s*([1-6])\b/i)))return{g:m[1]+"학년",from:"자료 내용"};
+  return null;
+}
+const SUBJ_WORDS={en:/영어|english|lesson\s*\d/i,ko:/국어/,ma:/수학|math/i,so:/사회|social/i,sc:/과학|science/i};
+function detectSubj(name,text){
+  for(const[k,re]of Object.entries(SUBJ_WORDS))if(re.test(name))return{s:k,from:"파일 이름"};
+  const head=(text||"").slice(0,4000),letters=head.replace(/[^A-Za-z가-힣]/g,"");
+  if(letters.length>40&&(head.match(/[A-Za-z]/g)||[]).length/letters.length>0.6)return{s:"en",from:"영어로 된 자료"};
+  let best=null,top=0;for(const[k,re]of Object.entries(SUBJ_WORDS)){const n=(head.match(new RegExp(re.source,"gi"))||[]).length;if(n>top){top=n;best=k}}
+  return top>=2?{s:best,from:"자료 내용"}:null;
+}
+async function handleFiles(files){
+  const lines=[],found=[];let gotGrade=false,gotSubj=false,cleared=false;show($("srcMsg"),"파일을 읽는 중…");
+  for(const f of files){try{const r=await readFile(f);
+      // 새로 올린 자료로 바꾼다: 처음 읽기에 성공한 파일에서 이전 자료를 지움 (모두 실패하면 이전 자료는 그대로)
+      if(!cleared){cleared=true;for(const id of["raw","words","sents","qa"])$(id).value="";loadedFiles=[];detected="";titleAuto=true}
+      const sample=r.text||(r.rows||[]).slice(0,60).map(x=>x.join(" ")).join("\n");
+      // 첫 번째로 알아낸 교과·학년을 쓰고, 교과는 글을 나누기 전에 바꾼다(영어는 영어 방식으로 나눔)
+      if(!gotSubj){const d=detectSubj(f.name,sample);if(d){gotSubj=true;if(d.s!=subj){subj=d.s;renderSubj()}found.push(`교과 ${SUBJ[d.s]}(${d.from})`)}}
+      if(!gotGrade){const d=detectGrade(f.name,sample);if(d){gotGrade=true;$("grade").value=d.g;store.set("bqcsv_grade",d.g);found.push(`학년 ${d.g}(${d.from})`)}}
+      if(r.text){$("raw").value=($("raw").value.trim()?$("raw").value.trim()+"\n\n":"")+`[${f.name}]\n`+r.text.trim();const p=extract(r.text);
+        lines.push(`${f.name}: 글 ${r.text.length.toLocaleString()}자 · 용어 ${appendLines("words",p.W)} · 문장 ${appendLines("sents",p.S)} · 문제 ${appendLines("qa",p.Q)}`)}
+      else{const p=parseTable(r.rows);lines.push(`${f.name}: 낱말 ${appendLines("words",p.W)} · 문장 ${appendLines("sents",p.S)} · 문제 ${appendLines("qa",p.Q)}`)}
+    }catch(e){lines.push(`${f.name}: ${e.message}`)}}
+  const okNames=files.filter((f,i)=>!/^.+?: (옛 한글|글자를 찾지|파일을 읽는 도구)/.test(lines[i]||"")).map(f=>f.name);
+  loadedFiles.push(...okNames.filter(n=>!loadedFiles.includes(n)));
+  // 파일 이름을 CSV 파일 이름으로 (선생님이 직접 바꾼 이름은 그대로 둔다)
+  if(okNames.length&&titleAuto){$("title").value=okNames[0].replace(/\.[^.]+$/,"")+(okNames.length>1?` 외 ${okNames.length-1}개`:"")}
+  detected=found.length?`자동 인식: ${found.join(", ")} · 다르면 직접 바꾸세요`:(okNames.length?"학년·교과를 자료에서 찾지 못했습니다. 직접 골라 주세요.":detected);
+  saveDraft();renderStat();show($("srcMsg"),lines.join("\n"),lines.some(l=>/못|없습니다|수 없/.test(l))?"bad":"ok");
+  if(okNames.length)$("step2").scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"start"});
+}
+function sources(){
+  // 같은 낱말·문장이 여러 번 나오면 하나로 합치되, 뜻이 있는 쪽의 뜻을 살린다
+  const W=[],S=[],Q=[],sw=new Map(),ss=new Map(),sq=new Set();
+  for(const l of $("words").value.split("\n")){const[t,d]=splitPair(l);if(!t)continue;
+    if(isEn()&&(HANGUL.test(t)||!/[A-Za-z]/.test(t)))continue;
+    const k=norm(t);if(sw.has(k)){const o=sw.get(k);if(!o.m&&d)o.m=d;continue}const o={w:t,m:d};sw.set(k,o);W.push(o)}
+  for(const l of $("sents").value.split("\n")){const t=l.trim();if(!t)continue;
+    if(isEn()){if(!/[A-Za-z]/.test(t))continue;const[en,ko]=splitPair(t);if(HANGUL.test(en))continue;
+      const k=norm(en);if(ss.has(k)){const o=ss.get(k);if(!o.m&&ko)o.m=ko;continue}const o={s:en,m:ko};ss.set(k,o);S.push(o)}
+    else if(t.length>=6&&!ss.has(norm(t))){const o={s:t,m:""};ss.set(norm(t),o);S.push(o)}}
+  for(const l of $("qa").value.split("\n")){const[q,a]=splitLast(l);if(!q||!a||sq.has(norm(q)))continue;sq.add(norm(q));Q.push({q,a})}
+  return{W,S,Q};
+}
+
+/* ---------- 규칙으로 만들기 ---------- */
+const pick=(pool,not,n)=>{const bad=new Set(not.map(norm));const out=[];for(const x of shuffle(pool)){if(x&&!bad.has(norm(x))){out.push(x);bad.add(norm(x))}if(out.length==n)break}return out};
+function misspell(w){
+  const v=new Set(),V="aeiou",L=w.toLowerCase();
+  for(let i=0;i<L.length-1;i++)if(L[i]!=L[i+1])v.add(L.slice(0,i)+L[i+1]+L[i]+L.slice(i+2));
+  for(let i=1;i<L.length;i++)v.add(L.slice(0,i)+L.slice(i+1));
+  for(let i=1;i<L.length;i++)v.add(L.slice(0,i)+L[i]+L.slice(i));
+  for(let i=0;i<L.length;i++)if(V.includes(L[i]))for(const c of V)if(c!=L[i])v.add(L.slice(0,i)+c+L.slice(i+1));
+  v.delete(L);return shuffle([...v].filter(x=>x.length>=3)).slice(0,3);
+}
+function numWrong(a){
+  const fr=a.trim().match(/^(\d+)\s*\/\s*(\d+)$/);
+  if(fr){const n=+fr[1],d=+fr[2],c=new Set([`${n+1}/${d}`,n>1?`${n-1}/${d}`:"",`${n}/${d+1}`,d>2?`${n}/${d-1}`:"",`${d}/${n}`]);c.delete(a.trim());c.delete("");return shuffle([...c]).slice(0,3)}
+  const m=a.trim().match(/^(-?[\d,]*\.?\d+)(\s*)(.*)$/);if(!m||/^[\/\d:×÷+\-]/.test(m[3]))return null;
+  const raw=m[1].replace(/,/g,""),gap=m[2]?" ":"",unit=m[3],x=+raw,dec=(raw.split(".")[1]||"").length;if(!isFinite(x))return null;
+  const f=v=>(dec?v.toFixed(dec):String(Math.round(v)))+(unit?gap+unit:"");
+  const step=dec?Math.pow(10,-dec):1,c=new Set();
+  for(const d of shuffle([1,-1,2,-2,10,-10,3]))c.add(x+d*step);
+  if(!dec&&Math.abs(x)>=10){const s=String(Math.abs(x));if(s.length>=2){const r=+s.split("").reverse().join("");if(r!=Math.abs(x))c.add(Math.sign(x)*r)}c.add(x*10)}
+  return shuffle([...c].filter(v=>v!=x&&(x<0||v>=0))).slice(0,3).map(f);
+}
+const STARTERS=new Set(("the a an he she it we you they this that these those there here what where who when why how which is are am was were do does did can could will would should may must let's let have has had be my your his her our their its yes no please look go come don't doesn't can't it's he's she's i'm you're we're they're that's what's where's who's how's there's here's thank thanks hello hi good nice sorry excuse open close sit stand put take give make see show tell").split(" "));
+function fixCase(t,proper){const s=t.map(x=>/^I('|$)/.test(x)||proper.has(x)?x:x.toLowerCase()).join(" ");return s[0].toUpperCase()+s.slice(1)}
+// 낱말을 바꿔 넣을 때 뒤따르는 조사를 받침에 맞춘다 (줄기을 → 줄기를)
+const batchim=w=>{const c=w.trim().slice(-1).charCodeAt(0);return c>=0xAC00&&c<=0xD7A3?(c-0xAC00)%28!=0:null};
+function swapTerm(s,from,to){const b=batchim(to);const i=s.indexOf(from);if(i<0)return s;let rest=s.slice(i+from.length);
+  if(b!==null){const P=[["이란","란"],["으로","로"],["을","를"],["이","가"],["은","는"],["과","와"]];
+    for(const[x,y]of P){if(rest.startsWith(x)||rest.startsWith(y)){rest=(b?x:y)+rest.slice((rest.startsWith(x)?x:y).length);break}}}
+  return s.slice(0,i)+to+rest}
+function candidates(type,{W,S,Q}){
+  const en=isEn();if(TYPES.find(t=>t.k==type).not==subj)return[];
+  // 영어: 뜻이 우리말이고 짧은 표현인 것만 단어로, 문장은 깨끗한 영어 문장만
+  if(en){W=W.filter(x=>isWordish(x.w));S=S.filter(x=>isCleanSentence(x.s)&&(!x.m||HANGUL.test(x.m)))}
+  const out=[],mW=W.filter(x=>x.m&&(!en||HANGUL.test(x.m))),terms=W.map(x=>x.w),defs=mW.map(x=>x.m);
+  const bankW=en?BANK.map(b=>b[0]):[],bankM=en?BANK.map(b=>b[1]):[];
+  const T=(k)=>TYPES.find(t=>t.k==k);if(T(type).only&&!en)return out;
+  if(type=="wm"&&mW.length>=(en?1:2))for(const x of mW)out.push({type,q:en?`'${x.w}'의 뜻으로 알맞은 것은?`:`'${x.w}'에 대한 설명으로 알맞은 것은?`,c:x.m,d:pick(defs.concat(bankM),[x.m],3)});
+  if(type=="mw"&&mW.length>=(en?1:2))for(const x of mW)out.push({type,q:en?`'${x.m}'을(를) 영어로 바르게 쓴 것은?`:`다음 설명에 알맞은 말은? ${x.m}`,c:x.w,d:pick(terms.concat(bankW),[x.w],3)});
+  // 오답은 다른 문제의 정답(같은 종류의 답)에서만 고른다. 숫자 답은 가까운 수로 만든다.
+  if(type=="qa"){const ans=Q.map(x=>x.a);for(const x of Q){const nw=numWrong(x.a);out.push({type,q:x.q,c:x.a,d:nw&&nw.length?nw:pick(ans.filter(a=>!numWrong(a)),[x.a],3)})}}
+  if(type=="sp"&&en)for(const x of mW)if(/^[A-Za-z]{3,}$/.test(x.w)){const d=misspell(x.w).filter(v=>!terms.some(w=>norm(w)==v));if(d.length==3)out.push({type,q:`'${x.m}'을(를) 뜻하는 단어의 철자가 바른 것은?`,c:x.w.toLowerCase(),d})}
+  if(type=="bl"){
+    if(en){const set=new Set(terms.map(norm));
+      for(const x of S.filter(y=>y.m)){const toks=x.s.split(/\s+/);toks.forEach((t,i)=>{const core=t.replace(/[^A-Za-z']/g,""),k=norm(core);
+        if(core.length<2||!(set.has(k)||set.has(k.replace(/e?s$/,""))))return;
+        out.push({type,q:`빈칸에 알맞은 말은? ${toks.map((y,j)=>j==i?y.replace(core,"____"):y).join(" ")} (${x.m})`,c:core,d:pick(terms.concat(bankW).filter(w=>!x.s.toLowerCase().includes(w.toLowerCase())),[core],3)})})}}
+    else{const byLen=terms.filter(t=>t.length>=2).sort((a,b)=>b.length-a.length);
+      for(const x of S){const t=byLen.find(t=>x.s.includes(t));if(!t)continue;
+        out.push({type,q:`빈칸에 알맞은 말은? ${x.s.replace(t,"____")}`,c:t,d:pick(terms.filter(w=>!x.s.includes(w)),[t],3)})}}}
+  if(type=="ox"){let flip=Math.random()<.5;const byLen=terms.filter(t=>t.length>=2).sort((a,b)=>b.length-a.length);
+    for(const x of S){const t=byLen.find(t=>x.s.includes(t));if(!t)continue;const other=pick(terms.filter(w=>w!=t&&!x.s.includes(w)),[],1)[0];flip=!flip;
+      const wrong=flip&&other;out.push({type,fixed:true,q:`맞으면 O, 틀리면 X: ${wrong?(en?x.s.replace(t,other):swapTerm(x.s,t,other)):x.s}`,a:["O","X"],r:wrong?2:1})}
+    if(mW.length>=2)for(const x of mW){const o=pick(defs,[x.m],1)[0];flip=!flip;const wrong=flip&&o;
+      out.push({type,fixed:true,q:`맞으면 O, 틀리면 X: '${x.w}'은(는) '${wrong?o:x.m}'이다.`,a:["O","X"],r:wrong?2:1})}}
+  if(type=="tr"&&en){const mean=S.filter(x=>x.m);if(mean.length>=4)mean.forEach((x,i)=>{
+      if(i%2==0)out.push({type,q:`'${x.s}'의 뜻으로 알맞은 것은?`,c:x.m,d:pick(mean.map(y=>y.m),[x.m],3)});
+      else out.push({type,q:`'${x.m}'을(를) 영어로 바르게 옮긴 것은?`,c:x.s,d:pick(mean.map(y=>y.s),[x.s],3)})})}
+  if(type=="wo"&&en){const vocab=new Set(terms.map(norm));
+    // 우리말 뜻이 붙은 문장이 3개 이상이면 그것만 쓴다(지도서에서 핵심 표현은 보통 뜻이 함께 있고, 뜻 없는 줄은 지시문·잘린 줄이기 쉬움)
+    const pool=S.filter(x=>x.m).length>=3?S.filter(x=>x.m):S;
+    for(const x of pool){const core=x.s.trim().replace(/[.?!]+$/,"");const end=x.s.trim().slice(core.length)||".";
+      if(/[,"“”;]/.test(core))continue;const toks=core.split(/\s+/);if(toks.length<3||toks.length>8)continue;
+      const proper=new Set(toks.filter((t,i)=>/^[A-Z]/.test(t)&&!/^I('|$)/.test(t)&&(i>0||!STARTERS.has(norm(t))&&!vocab.has(norm(t)))));
+      const right=fixCase(toks,proper)+end;const bundle=[...new Set(toks.map(t=>/^I('|$)/.test(t)||proper.has(t)?t:t.toLowerCase()))].sort((a,b)=>a.toLowerCase().localeCompare(b.toLowerCase()));
+      const d=new Set();for(let k=0;k<60&&d.size<3;k++){const p=fixCase(shuffle(toks),proper)+end;if(norm(p)!=norm(right))d.add(p)}
+      if(d.size==3)out.push({type,q:`낱말을 바르게 배열한 문장은? [${bundle.join(" / ")}]`,c:right,d:[...d]})}}
+  return out.filter(o=>o.fixed||(o.c&&o.d.length>=1));
+}
+// 정답 위치를 고르게: O/X(정답이 1·2번 고정)를 먼저 세고, 나머지는 지금까지 가장 적게 쓰인 자리에 둔다.
+function place(list,time){
+  const cnt=[0,0,0,0];list.forEach(c=>{if(c.fixed)cnt[c.r-1]++});
+  return list.map(c=>{if(c.fixed)return{q:c.q,a:c.a.concat(["",""]).slice(0,4),r:c.r,type:c.type,t:time};
+    const d=c.d.slice(0,3),opts=shuffle([...Array(d.length+1).keys()]);
+    const n=opts.reduce((best,p)=>cnt[p]<cnt[best]?p:best,opts[0]);cnt[n]++;
+    d.splice(n,0,c.c);return{q:c.q,a:d.concat(["","",""]).slice(0,4),r:n+1,type:c.type,t:time}});
+}
+const typeLabel=k=>k=="ai"?"AI 생성":(t=>t?(isEn()?t.en:(t.gen||t.en)):"직접 입력")(TYPES.find(t=>t.k==k));
+function generate(){
+  const src=sources();const chosen=TYPES.filter(t=>$("t_"+t.k)&&$("t_"+t.k).checked).map(t=>t.k);
+  if(!chosen.length)return show($("genMsg"),"문제 유형을 하나 이상 골라 주세요.","bad");
+  const want=+$("count").value;
+  const pools=Object.fromEntries(chosen.map(k=>[k,shuffle(candidates(k,src))]));
+  const empty=chosen.filter(k=>!pools[k].length).map(k=>TYPES.find(t=>t.k==k));
+  const out=[],seen=new Set();let progress=true;
+  while(out.length<want&&progress){progress=false;
+    for(const k of chosen){if(out.length>=want)break;
+      while(pools[k].length){const c=pools[k].shift();if(seen.has(norm(c.q)))continue;seen.add(norm(c.q));out.push(c);progress=true;break}}}
+  if(!out.length)return show($("genMsg"),"이 자료로는 규칙으로 문제를 만들 수 없습니다. 목록(용어 - 설명, 문제 - 정답)을 채우거나 AI로 만들기를 써 보세요.","bad");
+  qs=place(out,+$("time").value);filterBad=false;render();
+  let msg=`규칙으로 ${qs.length}문제를 만들었습니다.`;
+  if(qs.length<want)msg+=` 자료가 부족해 ${want}문제를 다 채우지 못했습니다.`;
+  if(empty.length)msg+=`\n만들 수 없던 유형: ${empty.map(t=>`${typeLabel(t.k)}(필요: ${t.need})`).join(", ")}`;
+  show($("genMsg"),msg,qs.length<want||empty.length?"":"ok");
+}
+
+/* ---------- AI로 만들기 ---------- */
+const MAX_CHARS=60000;
+function material(){
+  const parts=[];const raw=$("raw").value.trim();if(raw)parts.push(raw);
+  for(const[id,name]of[["words","용어·단어 목록"],["sents","핵심 문장"],["qa","문제와 정답"]]){const v=$(id).value.trim();if(v)parts.push(`[${name}]\n${v}`)}
+  let text=parts.join("\n\n");const full=text.length;if(full>MAX_CHARS)text=text.slice(0,MAX_CHARS);return{text,full};
+}
+function prompt(n,text){
+  const s=SUBJ[subj],g=$("grade").value,extra=$("extra").value.trim();
+  return `너는 한국 ${g==="중학교"?"중학교":"초등학교 "+g} ${s} 교사이자 평가 문항 전문가다. 아래 [학습 자료]의 내용만 근거로 Blooket 퀴즈용 4지선다 문제 ${n}개를 만든다.
+규칙:
+- 정답은 하나, 오답은 3개. 오답은 그럴듯하지만 자료에 비추어 분명히 틀린 것으로 한다.
+- 선택지끼리 뜻이 겹치지 않게 하고 '모두 정답', '정답 없음', '위 보기 모두' 같은 선택지는 쓰지 않는다.
+- 문제는 120자, 선택지는 60자 안쪽. ${g} 학생이 읽을 수 있는 쉬운 말로 쓴다.
+- 자료에 없는 사실을 지어내지 않는다. 자료의 핵심 내용을 고르게 다루고 같은 내용을 반복해 묻지 않는다.
+- 정답이 문제 문장에 그대로 드러나지 않게 한다.${s==="영어"?"\n- 지시문은 우리말로, 영어 표현은 철자와 문법을 정확하게 쓴다.":""}${s==="수학"?"\n- 계산 문제는 직접 다시 풀어 정답을 확인한다.":""}${extra?`\n- 교사 추가 요청: ${extra}`:""}
+출력은 JSON 하나만: {"questions":[{"question":"문제","correct":"정답","wrong":["오답1","오답2","오답3"]}]}
+
+[학습 자료]
+${text}`;
+}
+const AI_SCHEMA={type:"object",properties:{questions:{type:"array",items:{type:"object",properties:{question:{type:"string"},correct:{type:"string"},wrong:{type:"array",items:{type:"string"}}},required:["question","correct","wrong"]}}},required:["questions"]};
+function parseJSONText(t){t=String(t||"").trim().replace(/^```(?:json)?\s*|\s*```$/g,"");try{return JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)return JSON.parse(m[0]);throw new Error("AI 답을 읽지 못했습니다. 다시 해 보세요.")}}
+async function askClaude(p,onProgress){
+  const opts={modelTier:"default",onText:({text})=>onProgress((text||"").length)};
+  if(typeof sampleCap.json=="function"){const v=await sampleCap.json(p,opts);return typeof v=="string"?parseJSONText(v):v}
+  const r=await sampleCap(p,opts);if(r.truncated)throw new Error("답이 너무 길어 잘렸습니다. 문제 수를 줄여 보세요.");return parseJSONText(r.text);
+}
+async function askGemini(p,onProgress){
+  const key=$("gkey").value.trim();if(!key)throw new Error("Gemini API 키를 넣어 주세요.");
+  const model=$("gmodel").value.trim()||"gemini-3.5-flash-lite";onProgress(0);
+  let res;try{res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},
+    body:JSON.stringify({contents:[{role:"user",parts:[{text:p}]}],generationConfig:{responseMimeType:"application/json",responseJsonSchema:AI_SCHEMA,maxOutputTokens:32000}})})}
+  catch(e){throw new Error("Gemini에 연결하지 못했습니다. claude.ai 링크 안에서는 Gemini를 쓸 수 없으니, 내려받은 HTML 파일을 직접 열어 쓰거나 Claude를 고르세요.")}
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok){const st=res.status;throw new Error(st==400||st==401||st==403?"API 키나 모델 이름이 올바르지 않습니다.":st==404?"모델을 찾을 수 없습니다. 모델 이름을 확인하세요.":st==429?"무료 사용 한도에 걸렸습니다. 잠시 뒤 다시 해 보세요.":`Gemini 오류(${st})`)}
+  const c=(body.candidates||[])[0];if(!c)throw new Error("Gemini가 답을 주지 않았습니다(안전 필터 등).");
+  if(c.finishReason=="MAX_TOKENS")throw new Error("답이 너무 길어 잘렸습니다. 문제 수를 줄여 보세요.");
+  return JSON.parse((c.content&&c.content.parts||[]).map(p=>p.text||"").join(""));
+}
+// OpenAI Responses API: 구조화 출력은 strict 스키마(모든 속성 required, additionalProperties:false)
+const OPENAI_SCHEMA={type:"object",additionalProperties:false,required:["questions"],properties:{questions:{type:"array",items:{type:"object",additionalProperties:false,required:["question","correct","wrong"],properties:{question:{type:"string"},correct:{type:"string"},wrong:{type:"array",items:{type:"string"}}}}}}};
+async function askOpenAI(p,onProgress){
+  const key=$("okey").value.trim();if(!key)throw new Error("OpenAI API 키를 넣어 주세요.");
+  const model=$("omodel").value.trim()||"gpt-6-luna";onProgress(0);
+  let res;try{res=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},
+    body:JSON.stringify({model,input:p,max_output_tokens:32000,text:{format:{type:"json_schema",name:"blooket_quiz",strict:true,schema:OPENAI_SCHEMA}}})})}
+  catch(e){throw new Error("OpenAI에 연결하지 못했습니다. claude.ai 링크 안에서는 ChatGPT를 쓸 수 없으니, 내려받은 HTML 파일을 직접 열어 쓰거나 'AI 채팅에 붙여넣기'를 쓰세요.")}
+  const body=await res.json().catch(()=>({}));
+  if(!res.ok){const st=res.status;throw new Error(st==401?"OpenAI API 키가 올바르지 않습니다.":st==404||st==400?"모델 이름이나 요청이 올바르지 않습니다. 모델 이름을 확인하세요.":st==429?"사용 한도나 결제 잔액 문제로 거절되었습니다. OpenAI 결제 설정을 확인하세요.":`OpenAI 오류(${st})`)}
+  if(body.status=="incomplete")throw new Error("답이 너무 길어 잘렸습니다. 문제 수를 줄여 보세요.");
+  const text=(body.output||[]).flatMap(o=>o.content||[]).filter(c=>c.type=="output_text").map(c=>c.text).join("")||body.output_text||"";
+  const refusal=(body.output||[]).flatMap(o=>o.content||[]).find(c=>c.type=="refusal");if(refusal&&!text)throw new Error("OpenAI가 요청을 거절했습니다.");
+  return parseJSONText(text);
+}
+const AI_NAME={claude:"Claude",gemini:"Gemini",openai:"ChatGPT",paste:"AI 채팅"};
+function buildFromAI(data,name,note){
+  const n=+$("count").value;
+  const raw=(data&&Array.isArray(data.questions)?data.questions:Array.isArray(data)?data:[]).filter(x=>x&&x.question&&x.correct);
+  if(!raw.length)throw new Error("AI 답에서 문제를 찾지 못했습니다. 답 전체를 그대로 붙여 넣었는지 확인해 주세요.");
+  const list=raw.slice(0,Math.max(n,raw.length)).map(x=>({type:"ai",q:String(x.question).trim(),c:String(x.correct).trim(),d:pick((Array.isArray(x.wrong)?x.wrong:[]).map(w=>String(w).trim()),[String(x.correct)],3)}));
+  qs=place(list,+$("time").value);filterBad=false;render();
+  show($("genMsg"),`${name}${batchim(name)?"으로":"로"} ${qs.length}문제를 만들었습니다. 정답과 내용을 한 번 확인해 주세요.${note||""}`,"ok");
+}
+async function generateAI(){
+  const n=+$("count").value,m=material();
+  if(m.text.trim().length<30)return show($("genMsg"),"먼저 학습 자료를 넣어 주세요.","bad");
+  if(!aiKind||aiKind=="paste")return show($("genMsg"),"Claude, Gemini, ChatGPT 중 하나를 골라 주세요.","bad");
+  if(aiKind=="claude"&&!sampleCap)return show($("genMsg"),"Claude는 claude.ai 링크로 열었을 때만 쓸 수 있습니다.","bad");
+  const btn=$("genAI");btn.disabled=true;const note=m.full>MAX_CHARS?`\n자료가 길어 앞쪽 ${MAX_CHARS.toLocaleString()}자(전체 ${m.full.toLocaleString()}자 중)만 보냈습니다.`:"";
+  const name=AI_NAME[aiKind];
+  const prog=k=>show($("genMsg"),`${name}가 문제를 만드는 중…${k?` (${k.toLocaleString()}자 받음)`:""}${note}`);
+  try{
+    const ask={claude:askClaude,gemini:askGemini,openai:askOpenAI}[aiKind];
+    buildFromAI(await ask(prompt(n,m.text),prog),name,note);
+  }catch(e){const code=e&&e.code;
+    show($("genMsg"),code=="not_granted"?"Claude 사용을 허락하지 않았습니다.":code=="rate_limited"?"Claude 사용량 한도에 걸렸습니다. 잠시 뒤 다시 해 보세요.":(e&&e.message)||"AI로 만들지 못했습니다.","bad")}
+  finally{btn.disabled=false}
+}
+
+/* ---------- 검사와 CSV ---------- */
+function check(){
+  const seen=new Map();
+  qs.forEach((q,i)=>{const e=[],w=[];const filled=q.a.map(x=>x.trim()).filter(Boolean);
+    if(!q.q.trim())e.push("문제가 비어 있음");
+    if(filled.length<2)e.push("선택지가 2개 미만");
+    if(new Set(filled.map(norm)).size!=filled.length)e.push("같은 선택지가 있음");
+    if(!q.a[q.r-1]||!q.a[q.r-1].trim())e.push("정답 칸이 비어 있음");
+    for(let k=0;k<3;k++)if(!q.a[k].trim()&&q.a[k+1].trim())w.push("빈 칸 뒤에 선택지가 있음(앞으로 당겨 저장)");
+    if(filled.length>=2&&filled.length<4&&!(filled.length==2&&filled[0]=="O"&&filled[1]=="X"))w.push(`선택지 ${filled.length}개 (자료가 더 있으면 늘어남)`);
+    if(q.q.length>200)w.push("문제가 길어 화면에서 읽기 어려움");
+    const key=norm(q.q)+"|"+filled.map(norm).sort().join("|");
+    if(seen.has(key))e.push(`${seen.get(key)+1}번과 똑같음`);else seen.set(key,i);
+    q.err=e;q.warn=[...new Set(w)]});
+}
+function rows(){return qs.map((q,i)=>{const packed=[],map={};q.a.forEach((x,k)=>{if(x.trim()){packed.push(x.trim().replace(/\s*\n\s*/g," "));map[k+1]=packed.length}});
+  while(packed.length<4)packed.push("");return[i+1,q.q.trim().replace(/\s*\n\s*/g," "),...packed,Math.max(5,Math.min(300,q.t||20)),map[q.r]||""]})}
+function csvText(){const cell=v=>{v=String(v);return/[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  return[["Blooket\nImport Template","","","","","","",""],HEADERS,...rows()].map(r=>r.map(cell).join(",")).join("\r\n")+"\r\n"}
+
+/* ---------- 화면 ---------- */
+function render(){
+  check();const bad=qs.filter(q=>q.err.length).length;
+  $("listTitle").textContent=qs.length?`만든 문제 ${qs.length}개${bad?` · 고칠 것 ${bad}개`:""}`:"만든 문제";
+  const list=qs.map((q,i)=>[q,i]).filter(([q])=>!filterBad||q.err.length);
+  $("list").innerHTML=!qs.length?`<div class="empty"><div class="tiles"><i style="background:var(--a1)"></i><i style="background:var(--a2)"></i><i style="background:var(--a3)"></i><i style="background:var(--a4)"></i></div><p><b>아직 문제가 없습니다.</b><br>왼쪽에 학습 자료를 올리고 <b>AI로</b> 또는 <b>규칙으로 문제 만들기</b>를 누르세요.</p></div>`
+   :!list.length?`<div class="empty"><p>고칠 문제가 없습니다.</p></div>`
+   :list.map(([q,i])=>`<article class="card ${q.err.length?"err":q.warn.length?"wn":""}" data-i="${i}">
+     <div class="qhead"><span class="num">${i+1}</span><textarea rows="2" data-f="q" aria-label="${i+1}번 문제">${esc(q.q)}</textarea></div>
+     <div class="type">${esc(typeLabel(q.type))} · 정답은 색 번호를 눌러 바꿉니다</div>
+     <div class="ans">${q.a.map((x,k)=>`<div class="a ${q.r==k+1?"right":""}"><button class="k" data-r="${k+1}" aria-label="${k+1}번을 정답으로" aria-pressed="${q.r==k+1}">${k+1}</button><input type="text" data-f="a${k}" value="${esc(x)}" placeholder="${k<2?"선택지":"(선택)"}" aria-label="${i+1}번 선택지 ${k+1}"></div>`).join("")}</div>
+     <div class="foot"><span class="issues ${q.err.length?"":"wn"}">${esc(q.err.concat(q.warn).join(" · "))}</span>
+       <span class="row"><label class="hint" style="margin:0">시간 <input type="number" min="5" max="300" data-f="t" value="${q.t}" style="width:76px;padding:6px 8px"></label><button data-act="del">삭제</button></span></div></article>`).join("");
+  const cnt=[0,0,0,0];qs.forEach(q=>{if(q.r>=1&&q.r<=4)cnt[q.r-1]++});
+  $("pos").innerHTML=cnt.map((c,k)=>`<div style="background:var(--a${k+1})">${k+1}번 ${c}</div>`).join("");
+  $("dl").disabled=$("copy").disabled=!qs.length;
+}
+function renderTypes(){
+  const keep=Object.fromEntries(TYPES.map(t=>[t.k,$("t_"+t.k)?$("t_"+t.k).checked:true]));
+  $("types").innerHTML=TYPES.filter(t=>(!t.only||t.only==subj)&&t.not!=subj).map(t=>`<label class="chip"><input type="checkbox" id="t_${t.k}" ${keep[t.k]?"checked":""}>${typeLabel(t.k)}</label>`).join("");
+  renderStat();
+}
+function renderStat(){const s=sources(),raw=$("raw").value.trim().length;
+  $("stat").innerHTML=`<span><b>${raw.toLocaleString()}</b> 자 본문</span><span><b>${s.W.length}</b> ${isEn()?"단어":"용어"}</span><span><b>${s.S.length}</b> 문장</span><span><b>${s.Q.length}</b> 문제-정답</span>`;
+  let ruleN=0;
+  for(const t of TYPES){const el=$("t_"+t.k);if(!el)continue;const n=candidates(t.k,s).length;if(el.checked)ruleN+=n;const c=el.closest(".chip");c.classList.toggle("off",!n);c.title=n?"":`필요: ${t.need}`}
+  syncStep2(s,raw,ruleN)}
+// 1단계 자료가 바뀌면 2단계에 바로 반영: 불러온 자료 요약, 규칙으로 만들 수 있는 문제 수, 붙여넣기 요청문
+function syncStep2(s,raw,ruleN){
+  const has=raw||s.W.length||s.S.length||s.Q.length;
+  if(!has){show($("ready"),"1단계에 학습 자료를 넣으면 여기에 바로 반영됩니다.");$("ready").hidden=false}
+  else{const files=loadedFiles.length?`불러온 파일: ${loadedFiles.join(", ")}\n`:"";
+    show($("ready"),`${files}${detected?detected+"\n":""}본문 ${raw.toLocaleString()}자 · ${isEn()?"단어":"용어"} ${s.W.length} · 문장 ${s.S.length} · 문제-정답 ${s.Q.length}\n`+
+      `규칙으로 만들 수 있는 문제 약 ${Math.min(ruleN,999)}개${raw>=30?" · AI로 만들 준비 완료":""}`+
+      (raw>=1500||loadedFiles.some(n=>/\.(pdf|hwpx|docx|pptx)$/i.test(n))?"\n지도서·교과서 같은 긴 문서는 규칙보다 'AI로 만들기'가 훨씬 정확합니다. 규칙은 단어장이나 문제-정답 목록에 알맞습니다.":""),"ok")}
+  if(aiKind=="paste")$("pPrompt").value=pastePrompt();
+}
+function renderSubj(){
+  $("subj").innerHTML=Object.entries(SUBJ).map(([k,v])=>`<button data-s="${k}" aria-pressed="${k==subj}">${v}</button>`).join("");
+  $("wordsLabel").innerHTML=isEn()?`단어 - 뜻 <small>"dad - 아빠"</small>`:`용어 - 설명 <small>"증발 - 액체가 기체로 변하는 현상"</small>`;
+  $("sentsLabel").innerHTML=isEn()?`문장 <small>"He's my dad. - 그는 나의 아빠야."</small>`:`핵심 문장 <small>교과서의 중요한 설명 문장, 한 줄에 하나</small>`;
+  renderTypes();
+}
+function renderAI(){
+  for(const b of $("aiPick").querySelectorAll("button"))b.setAttribute("aria-pressed",b.dataset.ai==aiKind);
+  $("aiClaude").hidden=aiKind!="claude";$("aiGemini").hidden=aiKind!="gemini";$("aiOpenai").hidden=aiKind!="openai";$("aiPaste").hidden=aiKind!="paste";
+  $("genAI").hidden=aiKind=="paste";if(aiKind=="paste")$("pPrompt").value=pastePrompt();
+  $("claudeState").textContent=sampleCap?"이 페이지를 연 사람의 Claude 계정으로 만듭니다. API 키는 필요 없고, 처음 한 번 사용 동의를 묻습니다. 사용량은 각자의 Claude 요금제에서 쓰입니다."
+    :"Claude는 이 웹앱을 claude.ai 링크로 열었을 때만 쓸 수 있습니다. 파일로 열었다면 Gemini를 고르세요.";
+  $("geminiState").textContent="키는 이 브라우저 밖으로 Google 말고는 보내지 않습니다. 함께 쓰는 컴퓨터에서는 '기억하기'를 끄세요. claude.ai 링크 안에서는 Gemini를 부를 수 없고, HTML 파일을 직접 열었을 때만 됩니다.";
+}
+// 학습 자료는 브라우저에 저장하지 않는다(한 번 만들고 끝, 공용 컴퓨터 배려). 설정만 기억한다.
+function saveDraft(){store.set("bqcsv_subj",subj)}
+for(const k of["raw","words","sents","qa","files"])store.set("bqcsv_"+k,null);
+
+subj=store.get("bqcsv_subj")||"sc";if(!SUBJ[subj])subj="sc";
+const savedKey=store.get("bqcsv_gkey");if(savedKey){$("gkey").value=savedKey;$("gremember").checked=true}
+$("gmodel").value=store.get("bqcsv_gmodel")||"gemini-3.5-flash-lite";
+aiKind=store.get("bqcsv_ai")||"";
+renderSubj();renderAI();render();
+for(const id of["raw","words","sents","qa"])$(id).addEventListener("input",()=>{saveDraft();renderStat()});
+$("subj").onclick=e=>{const k=e.target.dataset.s;if(!k)return;subj=k;saveDraft();renderSubj()};
+$("aiPick").onclick=e=>{const k=e.target.dataset.ai;if(!k)return;aiKind=k;store.set("bqcsv_ai",k);renderAI()};
+$("gkey").oninput=()=>{if($("gremember").checked)store.set("bqcsv_gkey",$("gkey").value.trim())};
+$("gremember").onchange=()=>store.set("bqcsv_gkey",$("gremember").checked?$("gkey").value.trim():null);
+$("gforget").onclick=()=>{$("gkey").value="";$("gremember").checked=false;store.set("bqcsv_gkey",null)};
+$("gmodel").oninput=()=>store.set("bqcsv_gmodel",$("gmodel").value.trim());
+const savedOKey=store.get("bqcsv_okey");if(savedOKey){$("okey").value=savedOKey;$("oremember").checked=true}
+$("omodel").value=store.get("bqcsv_omodel")||"gpt-6-luna";
+$("okey").oninput=()=>{if($("oremember").checked)store.set("bqcsv_okey",$("okey").value.trim())};
+$("oremember").onchange=()=>store.set("bqcsv_okey",$("oremember").checked?$("okey").value.trim():null);
+$("oforget").onclick=()=>{$("okey").value="";$("oremember").checked=false;store.set("bqcsv_okey",null)};
+$("omodel").oninput=()=>store.set("bqcsv_omodel",$("omodel").value.trim());
+// AI 채팅에 붙여넣기: 키 없이 각자 쓰는 AI 채팅(ChatGPT, Gemini, Claude, Copilot 등)을 쓴다
+function pastePrompt(){const m=material();if(m.text.trim().length<30)return "먼저 1단계에 학습 자료를 넣어 주세요.";
+  return prompt(+$("count").value,m.text)+(m.full>MAX_CHARS?`\n\n(자료가 길어 앞쪽 ${MAX_CHARS.toLocaleString()}자만 넣었습니다.)`:"")}
+// 복사: claude.ai 링크 같은 보호된 화면에서는 navigator.clipboard가 막히므로,
+// 클릭하는 순간 바로 '선택 후 복사(execCommand)'를 먼저 하고, 안 되면 clipboard API를 쓴다.
+async function copyText(text){
+  const ta=document.createElement("textarea");ta.value=text;ta.setAttribute("readonly","");
+  ta.style.cssText="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0";document.body.appendChild(ta);
+  ta.focus();ta.select();ta.setSelectionRange(0,text.length);let ok=false;
+  try{ok=document.execCommand("copy")}catch(e){ok=false}
+  ta.remove();
+  if(ok)return true;
+  try{await navigator.clipboard.writeText(text);return true}catch(e){return false}
+}
+$("pCopy").onclick=async()=>{const p=pastePrompt();$("pPrompt").value=p;
+  if(/^먼저/.test(p))return show($("genMsg"),p,"bad");
+  if(await copyText(p))show($("genMsg"),"요청문을 복사했습니다. 가지고 있는 AI 채팅에 붙여 넣고(Ctrl+V), 받은 답을 ② 칸에 붙여 넣으세요.","ok");
+  else{$("pPrompt").focus();$("pPrompt").select();show($("genMsg"),"이 화면에서는 자동 복사가 막혔습니다. 요청문 칸 전체가 선택되었으니 Ctrl+C를 누르세요.","")}};
+$("pClear").onclick=()=>{$("pAnswer").value="";$("pAnswer").focus();show($("genMsg"),"")};
+$("pBuild").onclick=()=>{try{buildFromAI(parseJSONText($("pAnswer").value),"AI 채팅 답")}catch(e){show($("genMsg"),e.message||"답을 읽지 못했습니다.","bad")}};
+for(const id of["count","grade","extra"])$(id).addEventListener("change",()=>{if(aiKind=="paste")$("pPrompt").value=pastePrompt()});
+if(GRADES.includes(store.get("bqcsv_grade")))$("grade").value=store.get("bqcsv_grade");
+$("grade").addEventListener("change",()=>store.set("bqcsv_grade",$("grade").value));
+$("title").addEventListener("input",()=>{titleAuto=false});
+$("types").addEventListener("change",()=>renderStat());
+$("gen").onclick=generate;$("genAI").onclick=generateAI;
+const drop=$("drop"),file=$("file");
+drop.onclick=()=>file.click();drop.onkeydown=e=>{if(e.key=="Enter"||e.key==" "){e.preventDefault();file.click()}};
+file.onchange=()=>{handleFiles([...file.files]);file.value=""};
+drop.ondragover=e=>{e.preventDefault();drop.classList.add("on")};drop.ondragleave=()=>drop.classList.remove("on");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("on");handleFiles([...e.dataTransfer.files])};
+$("list").addEventListener("input",e=>{const card=e.target.closest(".card");if(!card)return;const q=qs[+card.dataset.i],f=e.target.dataset.f;
+  if(f=="q")q.q=e.target.value;else if(f=="t")q.t=+e.target.value||20;else if(f&&f[0]=="a")q.a[+f[1]]=e.target.value;
+  check();card.className="card "+(q.err.length?"err":q.warn.length?"wn":"");const is=card.querySelector(".issues");is.textContent=q.err.concat(q.warn).join(" · ");is.className="issues "+(q.err.length?"":"wn")});
+$("list").addEventListener("change",e=>{if(e.target.dataset.f)render()});
+$("list").addEventListener("click",e=>{const card=e.target.closest(".card");if(!card)return;const i=+card.dataset.i;
+  if(e.target.dataset.r){qs[i].r=+e.target.dataset.r;render()}
+  if(e.target.dataset.act=="del"){qs.splice(i,1);render()}});
+$("addQ").onclick=()=>{qs.push({q:"",a:["","","",""],r:1,type:"",t:+$("time").value});filterBad=false;render();const c=$("list").lastElementChild;c&&c.querySelector("textarea").focus()};
+$("fAll").onclick=()=>{filterBad=false;render()};$("fBad").onclick=()=>{filterBad=true;render()};
+
+const fname=()=>(($("title").value||"블루킷 퀴즈").replace(/[\\/:*?"<>|]+/g,"_").trim()||"블루킷 퀴즈")+".csv";
+const csvData=()=>($("bom").checked?"﻿":"")+csvText();
+if(window.claude&&typeof window.claude.use=="function"){
+  window.claude.use("downloads").then(d=>{dlCap=d}).catch(()=>{});
+  window.claude.use("sample").then(s=>{sampleCap=s;if(s&&!aiKind){aiKind="claude"}renderAI()}).catch(()=>{});
+}
+$("dl").onclick=async()=>{
+  check();const bad=qs.filter(q=>q.err.length).length;
+  if(bad&&!$("dl").dataset.force){$("dl").dataset.force="1";return show($("outMsg"),`고칠 문제가 ${bad}개 있습니다. 그래도 내려받으려면 한 번 더 누르세요.`,"bad")}
+  delete $("dl").dataset.force;
+  if(dlCap){try{await dlCap.save({filename:fname(),data:csvData()});return show($("outMsg"),`${fname()} 을(를) 저장했습니다. Blooket의 CSV Upload로 올리세요.`,"ok")}
+    catch(e){if(e&&e.code=="declined")return show($("outMsg"),"저장을 취소했습니다.","");return show($("outMsg"),"이 화면에서는 저장할 수 없습니다. CSV 복사를 쓰거나 HTML 파일을 컴퓨터에서 직접 열어 주세요.","bad")}}
+  const url=URL.createObjectURL(new Blob([csvData()],{type:"text/csv;charset=utf-8"}));
+  const a=document.createElement("a");a.href=url;a.download=fname();document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+  show($("outMsg"),`${fname()} 을(를) 내려받았습니다. Blooket의 CSV Upload로 올리세요.`,"ok");
+};
+$("copy").onclick=async()=>{if(await copyText(csvText()))show($("outMsg"),"CSV 내용을 복사했습니다. 메모장에 붙여 넣고 .csv로 저장하세요.","ok");else show($("outMsg"),"복사하지 못했습니다. CSV 내려받기를 써 주세요.","bad")};
+window.__bq={sources,candidates,generate,csvText,extract,parseTable,parseCSV,readFile,numWrong,prompt,place,sentences,get qs(){return qs},set sampleCap(v){sampleCap=v;renderAI()},set subj(v){subj=v;renderSubj()},get subj(){return subj}};
+}
+</script>
+</body>
+</html>
