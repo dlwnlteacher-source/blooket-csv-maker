@@ -522,13 +522,31 @@ function prompt(n,text){
 - 문제는 120자, 선택지는 60자 안쪽. ${g} 학생이 읽을 수 있는 쉬운 말로 쓴다.
 - 자료에 없는 사실을 지어내지 않는다. 자료의 핵심 내용을 고르게 다루고 같은 내용을 반복해 묻지 않는다.
 - 정답이 문제 문장에 그대로 드러나지 않게 한다.${s==="영어"?"\n- 지시문은 우리말로, 영어 표현은 철자와 문법을 정확하게 쓴다.":""}${s==="수학"?"\n- 계산 문제는 직접 다시 풀어 정답을 확인한다.":""}${extra?`\n- 교사 추가 요청: ${extra}`:""}
-출력은 JSON 하나만: {"questions":[{"question":"문제","correct":"정답","wrong":["오답1","오답2","오답3"]}]}
+출력은 JSON 코드 블록 하나만 보낸다(설명 글 없이). 따옴표는 곧은 큰따옴표(")만 쓴다: {"questions":[{"question":"문제","correct":"정답","wrong":["오답1","오답2","오답3"]}]}
 
 [학습 자료]
 ${text}`;
 }
 const AI_SCHEMA={type:"object",properties:{questions:{type:"array",items:{type:"object",properties:{question:{type:"string"},correct:{type:"string"},wrong:{type:"array",items:{type:"string"}}},required:["question","correct","wrong"]}}},required:["questions"]};
-function parseJSONText(t){t=String(t||"").trim().replace(/^```(?:json)?\s*|\s*```$/g,"");try{return JSON.parse(t)}catch(e){const m=t.match(/\{[\s\S]*\}/);if(m)return JSON.parse(m[0]);throw new Error("AI 답을 읽지 못했습니다. 다시 해 보세요.")}}
+// AI 답 읽기: 채팅 화면에서 복사하면 줄 끝 '\', '&#x20;' 같은 웹 문자 코드, 둥근 따옴표, 끝 쉼표 등이 섞인다. 차례로 고쳐 가며 읽는다.
+const READ_FAIL="AI 답을 읽지 못했습니다. AI에게 \"JSON 코드 블록 하나로만 다시 보내 줘\"라고 한 뒤, 답 오른쪽 위 복사 버튼으로 복사해 붙여 넣어 보세요.";
+function decodeEntities(t){return t.replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&#(\d+);/g,(_,d)=>String.fromCodePoint(+d))
+  .replace(/&nbsp;/g," ").replace(/&quot;/g,'"').replace(/&apos;|&#39;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&")}
+function parseJSONText(t){
+  t=String(t||"");const fence=t.match(/```(?:json|JSON)?\s*([\s\S]*?)```/);if(fence&&/[{[]/.test(fence[1]))t=fence[1];
+  const steps=[
+    s=>s,
+    s=>decodeEntities(s).replace(/\\[ \t]*\r?\n/g,"\n").replace(/ /g," "),                     // 줄 끝 '\'와 문자 코드
+    s=>s.replace(/[“”„‟″〝〞＂]/g,'"').replace(/[‘’‚‛′]/g,"'").replace(/｛/g,"{").replace(/｝/g,"}").replace(/［/g,"[").replace(/］/g,"]"),
+    s=>s.replace(/\\([^"\\\/bfnrtu])/g,"$1").replace(/,\s*([}\]])/g,"$1").replace(/^\s*\/\/.*$/gm,""),  // 잘못된 \ 기호, 끝 쉼표, 주석
+    s=>s.replace(/([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)\s*:/g,'$1"$2":'),                                // 따옴표 없는 이름
+    s=>s.replace(/'((?:[^'\\\n]|\\.)*)'(\s*[:,\]}])/g,(_,x,end)=>JSON.stringify(x)+end)];              // 작은따옴표 문자열
+  let cur=t;
+  for(const step of steps){cur=step(cur);
+    const a=cur.search(/[{[]/),b=Math.max(cur.lastIndexOf("}"),cur.lastIndexOf("]"));if(a<0||b<a)continue;
+    try{return JSON.parse(cur.slice(a,b+1).replace(/\r?\n/g," "))}catch(e){}}
+  throw new Error(READ_FAIL);
+}
 async function askClaude(p,onProgress){
   const opts={modelTier:"default",onText:({text})=>onProgress((text||"").length)};
   if(typeof sampleCap.json=="function"){const v=await sampleCap.json(p,opts);return typeof v=="string"?parseJSONText(v):v}
@@ -698,7 +716,8 @@ $("pCopy").onclick=async()=>{const p=pastePrompt();$("pPrompt").value=p;
   if(await copyText(p))show($("genMsg"),"요청문을 복사했습니다. 가지고 있는 AI 채팅에 붙여 넣고(Ctrl+V), 받은 답을 ② 칸에 붙여 넣으세요.","ok");
   else{$("pPrompt").focus();$("pPrompt").select();show($("genMsg"),"이 화면에서는 자동 복사가 막혔습니다. 요청문 칸 전체가 선택되었으니 Ctrl+C를 누르세요.","")}};
 $("pClear").onclick=()=>{$("pAnswer").value="";$("pAnswer").focus();show($("genMsg"),"")};
-$("pBuild").onclick=()=>{try{buildFromAI(parseJSONText($("pAnswer").value),"AI 채팅 답")}catch(e){show($("genMsg"),e.message||"답을 읽지 못했습니다.","bad")}};
+$("pBuild").onclick=()=>{if(!$("pAnswer").value.trim())return show($("genMsg"),"② 칸에 AI가 준 답을 붙여 넣어 주세요.","bad");
+  try{buildFromAI(parseJSONText($("pAnswer").value),"AI 채팅 답")}catch(e){show($("genMsg"),/[가-힣]/.test(e.message||"")?e.message:READ_FAIL,"bad")}};
 for(const id of["count","grade","extra"])$(id).addEventListener("change",()=>{if(aiKind=="paste")$("pPrompt").value=pastePrompt()});
 if(GRADES.includes(store.get("bqcsv_grade")))$("grade").value=store.get("bqcsv_grade");
 $("grade").addEventListener("change",()=>store.set("bqcsv_grade",$("grade").value));
